@@ -1,0 +1,60 @@
+name: CI/CD - Build and Deploy to Dev and Prod
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  IMAGE_NAME: 2d-car-racing
+  FLOCI_ENDPOINT: http://localhost:4577
+
+jobs:
+  deploy-dev:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Floci-AZ emulator
+        shell: powershell
+        run: |
+          $code = curl.exe -s -o NUL -w "%{http_code}" "$env:FLOCI_ENDPOINT/_floci/tls-cert"
+          if ($code -ne "200") { throw "Floci-AZ not reachable at $env:FLOCI_ENDPOINT (HTTP $code)" }
+          Write-Host "Floci-AZ is healthy at $env:FLOCI_ENDPOINT"
+
+      - name: Build Docker image
+        shell: powershell
+        run: |
+          docker build -t "${env:IMAGE_NAME}:dev" -t "${env:IMAGE_NAME}:${env:GITHUB_SHA}" .
+
+      - name: Load image into kind and deploy to dev
+        shell: powershell
+        run: |
+          kind load docker-image "${env:IMAGE_NAME}:dev" --name cp2
+          kubectl apply -f k8s/dev/namespace.yaml
+          kubectl apply -f k8s/dev/
+          kubectl rollout status deployment/2d-car-racing -n dev --timeout=60s
+
+  deploy-prod:
+    needs: deploy-dev
+    environment: prod
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Tag and load prod image into kind
+        shell: powershell
+        run: |
+          docker tag "${env:IMAGE_NAME}:${env:GITHUB_SHA}" "${env:IMAGE_NAME}:prod"
+          kind load docker-image "${env:IMAGE_NAME}:prod" --name cp2
+
+      - name: Deploy to prod and verify rollout
+        shell: powershell
+        run: |
+          kubectl apply -f k8s/prod/namespace.yaml
+          kubectl apply -f k8s/prod/
+          kubectl rollout status deployment/2d-car-racing -n prod --timeout=60s

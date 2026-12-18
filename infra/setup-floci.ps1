@@ -1,6 +1,6 @@
 param(
     [string]$Endpoint = "http://localhost:4577",
-    [string]$SubscriptionId = "00000000-0000-0000-0000-000000000000",
+    [string]$SubscriptionId = "00000000-0000-0000-0000-000000000001",
     [string]$Location = "eastus",
     [string]$ResourceGroupName = "car-racing-rg",
     [string]$AcrName = "carracingacr",
