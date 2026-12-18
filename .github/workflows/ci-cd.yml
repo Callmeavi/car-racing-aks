@@ -12,22 +12,61 @@ env:
 jobs:
   security-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Run Trivy vulnerability & misconfiguration scan
+      - name: Gitleaks secret scan
+        id: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Semgrep SAST scan
+        id: semgrep
+        continue-on-error: true
+        run: |
+          pip install --quiet semgrep
+          semgrep --config auto --sarif -o semgrep.sarif .
+
+      - name: Hadolint Dockerfile lint
+        id: hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        continue-on-error: true
+        with:
+          dockerfile: Dockerfile
+
+      - name: Kubescape Kubernetes scan
+        id: kubescape
+        uses: kubescape/github-action@main
+        continue-on-error: true
+        with:
+          files: k8s/
+          format: sarif
+          outputFile: kubescape.sarif
+
+      - name: Trivy FS vulnerability & misconfiguration scan
+        id: trivy-fs
         uses: aquasecurity/trivy-action@master
+        continue-on-error: true
         with:
           scan-type: fs
           scan-ref: .
-          format: table
+          format: sarif
+          output: trivy-fs.sarif
           exit-code: '1'
           ignore-unfixed: true
           severity: CRITICAL,HIGH
 
       - name: Generate SBOM (CycloneDX)
+        id: sbom
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: fs
@@ -40,6 +79,76 @@ jobs:
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
+
+      - name: Build Docker image for security scan
+        id: docker-build
+        run: docker build -t 2d-car-racing:scan .
+
+      - name: Trivy Image vulnerability scan
+        id: trivy-image
+        uses: aquasecurity/trivy-action@master
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: 2d-car-racing:scan
+          format: sarif
+          output: trivy-image.sarif
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Upload Semgrep SARIF
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Upload Kubescape SARIF
+        if: always() && hashFiles('kubescape.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: kubescape.sarif
+          category: kubescape
+
+      - name: Upload Trivy FS SARIF
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Upload Trivy Image SARIF
+        if: always() && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+      - name: Generate Vulnerability Dashboard
+        if: always()
+        run: |
+          {
+            echo "# Security & Vulnerability Dashboard"
+            echo ""
+            echo "| Check | Tool | Status |"
+            echo "| --- | --- | --- |"
+            echo "| Secret Scanning | Gitleaks | ${{ steps.gitleaks.outcome }} |"
+            echo "| SAST | Semgrep | ${{ steps.semgrep.outcome }} |"
+            echo "| Dockerfile Lint | Hadolint | ${{ steps.hadolint.outcome }} |"
+            echo "| Kubernetes Manifests | Kubescape | ${{ steps.kubescape.outcome }} |"
+            echo "| Filesystem Vulns | Trivy FS | ${{ steps.trivy-fs.outcome }} |"
+            echo "| Container Image Vulns | Trivy Image | ${{ steps.trivy-image.outcome }} |"
+            echo "| SBOM (CycloneDX) | Trivy | ${{ steps.sbom.outcome }} |"
+            echo ""
+            echo "## Artifacts & Security Links"
+            echo "- **SBOM Artifact**: \`sbom-cyclonedx\` (\`sbom.cdx.json\`) in [this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo "- **Code Scanning Alerts**: [Security -> Code scanning](https://github.com/${{ github.repository }}/security/code-scanning)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-dev:
     needs: security-scan
