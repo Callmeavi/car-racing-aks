@@ -59,4 +59,4 @@ jobs:
           kubectl apply -f k8s/prod/namespace.yaml
           kubectl apply -f k8s/prod/
           kubectl rollout restart deployment/2d-car-racing -n prod
-          kubectl rollout status deployment/2d-car-racing -n prod --timeout=60s
+          kubectl rollout status deployment/2d-car-racing -n prod --timeout=180s
