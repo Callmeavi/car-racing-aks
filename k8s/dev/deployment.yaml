@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: 2d-car-racing
+  namespace: dev
+  labels:
+    app: 2d-car-racing
+    environment: dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: 2d-car-racing
+  template:
+    metadata:
+      labels:
+        app: 2d-car-racing
+        environment: dev
+    spec:
+      containers:
+        - name: 2d-car-racing
+          image: 2d-car-racing:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5

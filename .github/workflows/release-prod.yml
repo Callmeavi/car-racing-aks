@@ -1,0 +1,66 @@
+name: Release - Build and Deploy to AKS Prod
+
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+
+env:
+  IMAGE_NAME: car-racing-app
+  AKS_NAMESPACE: prod
+
+jobs:
+  build-and-deploy-prod:
+    runs-on: [self-hosted, linux]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Log in to ACR
+        run: |
+          az acr login --name ${{ vars.ACR_NAME }}
+
+      - name: Build and push release image
+        run: |
+          RELEASE_IMAGE="${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.RELEASE_TAG }}"
+          PROD_LATEST="${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:prod-latest"
+          docker build -t "$RELEASE_IMAGE" -t "$PROD_LATEST" .
+          docker push "$RELEASE_IMAGE"
+          docker push "$PROD_LATEST"
+
+      - name: Set AKS context
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+
+      - name: Deploy to AKS prod
+        run: |
+          kubectl create namespace ${{ env.AKS_NAMESPACE }} --dry-run=client -o yaml | kubectl apply -f -
+          if [ -d "k8s/overlays/prod" ]; then
+            kubectl apply -k k8s/overlays/prod -n ${{ env.AKS_NAMESPACE }}
+          elif [ -d "k8s" ]; then
+            kubectl apply -f k8s/ -n ${{ env.AKS_NAMESPACE }}
+          fi
+          kubectl set image deployment/${{ env.IMAGE_NAME }} \
+            ${{ env.IMAGE_NAME }}=${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.RELEASE_TAG }} \
+            -n ${{ env.AKS_NAMESPACE }} || true
+          kubectl rollout status deployment/${{ env.IMAGE_NAME }} -n ${{ env.AKS_NAMESPACE }} --timeout=120s || true

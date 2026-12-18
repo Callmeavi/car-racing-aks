@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Turbo Lane — 2D Car Racing</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="hud-item">
+        <span class="hud-label">SCORE</span>
+        <span id="scoreValue" class="hud-value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">LEVEL</span>
+        <span id="levelValue" class="hud-value">1</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">SPEED</span>
+        <span id="speedValue" class="hud-value">60 mph</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">BEST</span>
+        <span id="bestValue" class="hud-value">0</span>
+      </div>
+      <button id="pauseBtn" class="hud-btn" type="button" aria-label="Pause game">⏸</button>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="400" height="640"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <h1 id="overlayTitle">TURBO LANE</h1>
+          <p id="overlaySubtitle">Dodge traffic, level up, and set a new high score.</p>
+          <div id="finalStats" class="final-stats hidden">
+            <div>Score: <strong id="finalScore">0</strong></div>
+            <div>Level: <strong id="finalLevel">1</strong></div>
+          </div>
+          <button id="startBtn" class="primary-btn" type="button">START RACE</button>
+          <p class="controls-hint">
+            Use <strong>← / →</strong> or <strong>A / D</strong> to steer, <strong>↑ / W</strong> for boost, <strong>Space</strong> to pause.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="touch-controls" aria-label="Touch controls">
+      <button id="leftBtn" class="touch-btn" type="button" aria-label="Steer Left">◀</button>
+      <button id="boostBtn" class="touch-btn touch-boost" type="button" aria-label="Boost">⚡ BOOST</button>
+      <button id="rightBtn" class="touch-btn" type="button" aria-label="Steer Right">▶</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
