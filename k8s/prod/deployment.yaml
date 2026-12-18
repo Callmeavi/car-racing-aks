@@ -20,7 +20,7 @@ spec:
       containers:
         - name: 2d-car-racing
           image: 2d-car-racing:prod
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
               protocol: TCP
