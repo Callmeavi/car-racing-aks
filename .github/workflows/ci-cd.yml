@@ -10,7 +10,25 @@ env:
   FLOCI_ENDPOINT: http://localhost:4577
 
 jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability & misconfiguration scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
   deploy-dev:
+    needs: security-scan
     runs-on: self-hosted
 
     steps:
