@@ -3,16 +3,17 @@ name: Release - Build and Deploy to AKS Prod
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   release:
     types: [published]
 
 env:
-  IMAGE_NAME: car-racing-app
+  IMAGE_NAME: 2d-car-racing
   AKS_NAMESPACE: prod
+  FLOCI_ENDPOINT: http://localhost:4577
 
 jobs:
-  build-and-deploy-prod:
+  release-and-deploy-prod:
     runs-on: self-hosted
 
     steps:
@@ -21,46 +22,30 @@ jobs:
 
       - name: Determine release tag
         id: meta
+        shell: powershell
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
-          else
-            TAG="${GITHUB_REF#refs/tags/}"
-          fi
-          echo "RELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
+          $tag = $env:GITHUB_REF_NAME
+          echo "RELEASE_TAG=$tag" >> $env:GITHUB_OUTPUT
 
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Log in to ACR
+      - name: Verify Floci-AZ emulator
+        shell: powershell
         run: |
-          az acr login --name ${{ vars.ACR_NAME }}
+          $code = curl.exe -s -o NUL -w "%{http_code}" "$env:FLOCI_ENDPOINT/_floci/tls-cert"
+          if ($code -ne "200") { throw "Floci-AZ not reachable at $env:FLOCI_ENDPOINT (HTTP $code)" }
+          Write-Host "Floci-AZ is healthy at $env:FLOCI_ENDPOINT"
 
-      - name: Build and push release image
+      - name: Build release Docker image
+        shell: powershell
         run: |
-          RELEASE_IMAGE="${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.RELEASE_TAG }}"
-          PROD_LATEST="${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:prod-latest"
-          docker build -t "$RELEASE_IMAGE" -t "$PROD_LATEST" .
-          docker push "$RELEASE_IMAGE"
-          docker push "$PROD_LATEST"
-
-      - name: Set AKS context
-        uses: azure/aks-set-context@v4
-        with:
-          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
-          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+          $tag = "${{ steps.meta.outputs.RELEASE_TAG }}"
+          docker build -t "${env:IMAGE_NAME}:$tag" -t "${env:IMAGE_NAME}:prod" .
 
       - name: Deploy to AKS prod
+        shell: powershell
         run: |
-          kubectl create namespace ${{ env.AKS_NAMESPACE }} --dry-run=client -o yaml | kubectl apply -f -
-          if [ -d "k8s/overlays/prod" ]; then
-            kubectl apply -k k8s/overlays/prod -n ${{ env.AKS_NAMESPACE }}
-          elif [ -d "k8s" ]; then
-            kubectl apply -f k8s/ -n ${{ env.AKS_NAMESPACE }}
-          fi
-          kubectl set image deployment/${{ env.IMAGE_NAME }} \
-            ${{ env.IMAGE_NAME }}=${{ vars.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.RELEASE_TAG }} \
-            -n ${{ env.AKS_NAMESPACE }} || true
-          kubectl rollout status deployment/${{ env.IMAGE_NAME }} -n ${{ env.AKS_NAMESPACE }} --timeout=120s || true
+          if (Get-Command kubectl -ErrorAction SilentlyContinue) {
+            kubectl apply -f k8s/prod/
+            kubectl rollout status deployment/car-racing-prod -n $env:AKS_NAMESPACE --timeout=60s
+          } else {
+            Write-Host "kubectl not found on runner; Docker image ${env:IMAGE_NAME}:prod built and ready."
+          }
