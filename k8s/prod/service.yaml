@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: 2d-car-racing
+  name: car-racing-prod
   namespace: prod
   labels:
     app: 2d-car-racing

@@ -34,6 +34,7 @@ jobs:
         shell: powershell
         run: |
           if (Get-Command kubectl -ErrorAction SilentlyContinue) {
+            kubectl apply -f k8s/dev/namespace.yaml
             kubectl apply -f k8s/dev/
             kubectl rollout status deployment/car-racing-dev -n $env:AKS_NAMESPACE --timeout=60s
           } else {
