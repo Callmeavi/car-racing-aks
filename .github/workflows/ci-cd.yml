@@ -35,6 +35,7 @@ jobs:
           kind load docker-image "${env:IMAGE_NAME}:dev" --name cp2
           kubectl apply -f k8s/dev/namespace.yaml
           kubectl apply -f k8s/dev/
+          kubectl rollout restart deployment/2d-car-racing -n dev
           kubectl rollout status deployment/2d-car-racing -n dev --timeout=60s
 
   deploy-prod:
@@ -57,4 +58,5 @@ jobs:
         run: |
           kubectl apply -f k8s/prod/namespace.yaml
           kubectl apply -f k8s/prod/
+          kubectl rollout restart deployment/2d-car-racing -n prod
           kubectl rollout status deployment/2d-car-racing -n prod --timeout=60s
