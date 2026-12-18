@@ -44,9 +44,12 @@ jobs:
         shell: powershell
         run: |
           if (Get-Command kubectl -ErrorAction SilentlyContinue) {
+            if (Get-Command kind -ErrorAction SilentlyContinue) {
+              kind load docker-image "${env:IMAGE_NAME}:prod" --name cp2
+            }
             kubectl apply -f k8s/prod/namespace.yaml
             kubectl apply -f k8s/prod/
-            kubectl rollout status deployment/car-racing-prod -n $env:AKS_NAMESPACE --timeout=60s
+            kubectl rollout status deployment/2d-car-racing -n $env:AKS_NAMESPACE --timeout=60s
           } else {
             Write-Host "kubectl not found on runner; Docker image ${env:IMAGE_NAME}:prod built and ready."
           }
